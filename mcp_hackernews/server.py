@@ -61,7 +61,13 @@ async def _get_client() -> httpx.AsyncClient:
 
 
 async def _algolia(endpoint: str, params: dict[str, Any]) -> dict:
-    """GET an Algolia HN search endpoint ('search' or 'search_by_date')."""
+    """GET an Algolia HN search endpoint ('search' or 'search_by_date').
+
+    Typo tolerance is disabled by default so short/common queries match precisely
+    (otherwise a 4-char term like 'rust' fuzzy-matches 'just'/'must', and 'hat'
+    matches 'that'). Callers may override by setting typoTolerance themselves.
+    """
+    params.setdefault("typoTolerance", "false")
     c = await _get_client()
     r = await c.get(f"{ALGOLIA_BASE}/{endpoint}", params=params)
     r.raise_for_status()
@@ -428,6 +434,9 @@ async def hn_check_new(name: str, limit: int = 30) -> dict:
         params["tags"] = watch["tags"]
     if nf:
         params["numericFilters"] = ",".join(nf)
+    # Match the topic in the headline only: a watch should fire on stories that are
+    # *about* the topic, not ones that merely mention it in a comment or link.
+    params["restrictSearchableAttributes"] = "title"
     data = await _algolia("search_by_date", params)
     hits = [_trim_hit(h) for h in data.get("hits", [])]
     newest_ts = max((h["created_at_i"] for h in hits if h["created_at_i"]), default=watch["last_seen_ts"])
