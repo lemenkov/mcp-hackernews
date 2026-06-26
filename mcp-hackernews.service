@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 Peter Lemenkov <lemenkov@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
+[Unit]
+Description=MCP Hacker News (topic watcher)
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=true
+EnvironmentFile=/etc/sysconfig/mcp-hackernews
+# Unlike most servers this one persists a small SQLite watch store, so it needs a
+# writable state dir. StateDirectory gives us /var/lib/mcp-hackernews owned by the
+# dynamic UID (-> nobody:nobody on disk under the idmapped mount); HN_MCP_DB in the
+# sysconfig points here.
+StateDirectory=mcp-hackernews
+WorkingDirectory=/opt/mcp-servers/mcp-hackernews
+ExecStart=/opt/mcp-servers/mcp-hackernews/venv/bin/mcp-hackernews
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=mcp-hackernews
+
+[Install]
+WantedBy=multi-user.target

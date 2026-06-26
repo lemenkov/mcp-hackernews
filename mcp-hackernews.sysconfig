@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Peter Lemenkov <lemenkov@gmail.com>
+# SPDX-License-Identifier: Apache-2.0
+
+HOST=127.0.0.1
+PORT=8800
+# Watch store; provided writable by the unit's StateDirectory=mcp-hackernews.
+HN_MCP_DB=/var/lib/mcp-hackernews/watches.db
