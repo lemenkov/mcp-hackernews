@@ -21,7 +21,7 @@ import sqlite3
 import sys
 import time
 from contextlib import closing
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 import httpx
 from fastmcp import FastMCP
@@ -44,7 +44,7 @@ STORY_FEEDS = {
 mcp = FastMCP("Hacker News")
 
 # Module-level session state
-_client: Optional[httpx.AsyncClient] = None
+_client: httpx.AsyncClient | None = None
 
 
 def _db_path() -> str:
@@ -56,7 +56,9 @@ async def _get_client() -> httpx.AsyncClient:
     """Lazily create a shared async HTTP client."""
     global _client
     if _client is None:
-        _client = httpx.AsyncClient(timeout=HTTP_TIMEOUT, headers={"User-Agent": USER_AGENT})
+        _client = httpx.AsyncClient(
+            timeout=HTTP_TIMEOUT, headers={"User-Agent": USER_AGENT}
+        )
     return _client
 
 
@@ -83,7 +85,7 @@ async def _firebase(path: str) -> Any:
 
 
 def _numeric_filters(
-    min_points: Optional[int], min_comments: Optional[int], since_ts: Optional[int]
+    min_points: int | None, min_comments: int | None, since_ts: int | None
 ) -> list[str]:
     """Build Algolia numericFilters from optional constraints."""
     nf: list[str] = []
@@ -112,7 +114,7 @@ def _trim_hit(h: dict) -> dict:
     }
 
 
-async def _expand_thread(root_id: int, max_depth: int, max_nodes: int) -> Optional[dict]:
+async def _expand_thread(root_id: int, max_depth: int, max_nodes: int) -> dict | None:
     """Breadth-aware recursive expansion of a comment tree, capped at max_nodes."""
     root = await _firebase(f"item/{root_id}")
     if root is None:
@@ -195,7 +197,10 @@ def _watch_upsert(name: str, query: str, tags: str, min_points: int) -> dict:
     """Insert or update a watch config (idempotent on name). Preserves watermark."""
     ts = int(time.time())
     with closing(_connect()) as cx:
-        exists = cx.execute("SELECT 1 FROM watches WHERE name = ?", (name,)).fetchone() is not None
+        exists = (
+            cx.execute("SELECT 1 FROM watches WHERE name = ?", (name,)).fetchone()
+            is not None
+        )
         if exists:
             cx.execute(
                 "UPDATE watches SET query = ?, tags = ?, min_points = ?, updated_at = ? WHERE name = ?",
@@ -215,7 +220,10 @@ def _watch_upsert(name: str, query: str, tags: str, min_points: int) -> dict:
 def _watch_mark(name: str, up_to_ts: int) -> dict:
     """Advance a watch watermark. Raises KeyError if the watch is absent."""
     with closing(_connect()) as cx:
-        if cx.execute("SELECT 1 FROM watches WHERE name = ?", (name,)).fetchone() is None:
+        if (
+            cx.execute("SELECT 1 FROM watches WHERE name = ?", (name,)).fetchone()
+            is None
+        ):
             raise KeyError(name)
         cx.execute(
             "UPDATE watches SET last_seen_ts = ?, updated_at = ? WHERE name = ?",
@@ -249,9 +257,9 @@ def _watch_delete(name: str) -> bool:
 async def hn_search(
     query: str = "",
     tags: str = "story",
-    min_points: Optional[int] = None,
-    min_comments: Optional[int] = None,
-    since_ts: Optional[int] = None,
+    min_points: int | None = None,
+    min_comments: int | None = None,
+    since_ts: int | None = None,
     sort: Literal["relevance", "date"] = "relevance",
     limit: int = 20,
     page: int = 0,
@@ -317,7 +325,9 @@ async def hn_get_item(item_id: int) -> dict:
         "openWorldHint": True,
     },
 )
-async def hn_get_thread(item_id: int, max_depth: int = 4, max_comments: int = 80) -> dict:
+async def hn_get_thread(
+    item_id: int, max_depth: int = 4, max_comments: int = 80
+) -> dict:
     """Expand a story's comment tree (depth- and count-capped) for summarisation.
 
     Args:
@@ -439,7 +449,10 @@ async def hn_check_new(name: str, limit: int = 30) -> dict:
     params["restrictSearchableAttributes"] = "title"
     data = await _algolia("search_by_date", params)
     hits = [_trim_hit(h) for h in data.get("hits", [])]
-    newest_ts = max((h["created_at_i"] for h in hits if h["created_at_i"]), default=watch["last_seen_ts"])
+    newest_ts = max(
+        (h["created_at_i"] for h in hits if h["created_at_i"]),
+        default=watch["last_seen_ts"],
+    )
     return {
         "watch": name,
         "since_ts": watch["last_seen_ts"],
@@ -488,7 +501,7 @@ async def hn_watch_topic(
         "openWorldHint": False,
     },
 )
-async def hn_mark_seen(name: str, up_to_ts: Optional[int] = None) -> dict:
+async def hn_mark_seen(name: str, up_to_ts: int | None = None) -> dict:
     """Advance a watch's watermark so future hn_check_new calls only return newer items.
 
     Idempotent: setting the same timestamp twice yields the same state.
@@ -536,6 +549,7 @@ def main() -> None:
     # Set up logging
     try:
         from systemd.journal import JournalHandler
+
         handler: logging.Handler = JournalHandler(SYSLOG_IDENTIFIER="mcp-hackernews")
     except ImportError:
         handler = logging.StreamHandler(sys.stderr)
